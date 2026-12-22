@@ -113,10 +113,18 @@ void draw_cmd_icon(int on_bottom,int x,int y,int size,int idx,int highlighted){
  fb_frame(fb,W,H,x,y,size,size,highlighted?C_GOLD:RGB(120,105,80));
  if(highlighted)fb_frame(fb,W,H,x-1,y-1,size+2,size+2,C_GOLD);}
 
-/* Protagonist's 12 sword skills -> icon_v4 file index:
- * 疾风斩1 破军突15 回风剑9 剑气纵横3 铁壁剑幕10 凌波步14
- * 雷霆剑诀2 万剑归宗7 苍龙破4 不灭剑心5 斩天拔剑0 剑神降临8 */
-static const int SKILL_ICON_V4[SKILL_N]={1,15,9,3,10,14,2,7,4,5,0,8};
+/* 12 skill icons per class (icon_v4 indices). Each row matches
+ * that class's SKILLS_ALL tree; non-剑客 rows avoid sword glyphs
+ * (0/9/15) so 豪杰/阴阳师/仙术士 never show sword skill icons.
+ * 剑客： 疾风1 破军15 回风9 剑气3 铁壁10 凌波14 雷霆2 万剑7 苍龙4 不灭5 斩天0 剑神8
+ * 豪杰： 开山4 裂地7 旋风1 崩山3 不动13 狂战14 天崩2 盘古7 刑天4 不屈5 开天0→4 战神8
+ * 阴阳： 风刃1 火羽4 旋风1→9? use 6 冰霜3 结界10 太极6 雷阵2 天火7 朱雀4 调和5 灭世2 天师8
+ * 仙术： 圣光5 雷光2 甘霖1 冰封3 回春5 仙风14 雷霆2 陨星7 灵鹤8 甘霖5 神雷2 羽化8 */
+static const int SKILL_ICON_V4[4][SKILL_N]={
+ {1,15,9,3,10,14,2,7,4,5,0,8},
+ {4,7,1,3,13,14,2,7,4,5,4,8},
+ {1,4,6,3,10,6,2,7,4,5,2,8},
+ {5,2,1,3,5,14,2,7,8,5,2,8}};
 
 /* Unique procedural icon: silhouette per slot, frame/gem per
  * quality, pips = quality tier. Weapon shape varies by class. */
@@ -125,19 +133,40 @@ void draw_icon(int on_bottom,int x,int y,int size,const Item *it){
  fb_rect(fb,W,H,x,y,size,size,RGB(24,28,52));
  if(!it||it->slot<0){fb_frame(fb,W,H,x,y,size,size,RGB(120,105,80));return;}
  Pix qc=QUAL_COL[it->quality];
- if(g_assets.equip_icon_ok)
+ /* weapon slot icon is bound to the ITEM's class （斧/羽扇/法杖
+  * never render as a sword); other slots share armour icons */
+ if(it->slot==0&&it->cls>=0&&g_assets.weapon_icon_ok[it->cls])
+  blit_icon(fb,W,H,x,y,size,&g_assets.weapon_icon[it->cls]);
+ else if(g_assets.equip_icon_ok)
   blit_icon(fb,W,H,x,y,size,&g_assets.equip_icon[it->slot]);
  fb_frame(fb,W,H,x,y,size,size,qc);
  if(it->quality>=3)fb_frame(fb,W,H,x+1,y+1,size-2,size-2,qc);
+ if(it->enh>=10&&size>=28&&(g_game.frame/12)%2==0)
+  fb_frame(fb,W,H,x-1,y-1,size+2,size+2,it->enh>=15?C_GOLD:C_PURPLE);
+ /* quality pips along the bottom edge */
+ if(size>=20)for(int q=0;q<=it->quality;q++)
+  fb_circle_a(fb,W,H,x+5+q*6,y+size-5,2,qc,255);
  if(it->enh>0&&size>=28){char b[8];snprintf(b,sizeof(b),"+%d",it->enh);
   fb_rect_a(fb,W,H,x+size-text_width(b,1)-4,y+1,text_width(b,1)+3,13,C_DARK,200);
   text_draw(fb,W,H,x+size-text_width(b,1)-2,y+2,b,C_GOLD,1);}}
 
+void draw_weapon_icon(int on_bottom,int x,int y,int size,int cls,int highlighted){
+ Pix*fb=on_bottom?fbB:fbT;int W=on_bottom?BW:TW,H=on_bottom?BH:TH;
+ cls=clampi(cls,0,3);
+ fb_rect_a(fb,W,H,x+2,y+2,size,size,C_BLACK,120);
+ fb_rect(fb,W,H,x,y,size,size,RGB(22,20,40));
+ if(g_assets.weapon_icon_ok[cls])
+  blit_icon(fb,W,H,x+1,y+1,size-2,&g_assets.weapon_icon[cls]);
+ else cmd_icon_fallback(fb,W,H,x,y,size,0);
+ fb_frame(fb,W,H,x,y,size,size,highlighted?C_GOLD:RGB(120,105,80));
+ if(highlighted)fb_frame(fb,W,H,x-1,y-1,size+2,size+2,C_GOLD);}
+
 void draw_skill_icon(int on_bottom,int x,int y,int size,int idx,int learned){
  Pix*fb=on_bottom?fbB:fbT;
  idx=clampi(idx,0,SKILL_N-1);
- draw_cmd_icon(on_bottom,x,y,size,SKILL_ICON_V4[idx],0);
- if(SKILLS[idx].adv)fb_circle_a(fb,on_bottom?BW:TW,on_bottom?BH:TH,
+ draw_cmd_icon(on_bottom,x,y,size,
+  SKILL_ICON_V4[clampi(g_game.cls,0,3)][idx],0);
+ if(skill_def(idx)->adv)fb_circle_a(fb,on_bottom?BW:TW,on_bottom?BH:TH,
   x+size-4,y+4,3,C_GOLD,255);
  if(!learned)fb_rect_a(fb,on_bottom?BW:TW,on_bottom?BH:TH,
   x,y,size,size,C_BLACK,150);
@@ -155,11 +184,11 @@ void hud_draw_top(void){Game*g=&g_game;char buf[96];
   * fighting happens on the battle command screen. */
  fb_rect_a(fbT,TW,TH,6,6,158,48,C_DARK,185);
  fb_frame(fbT,TW,TH,6,6,158,48,RGB(220,178,92));
- if(g_assets.portrait_ok)blit_icon(fbT,TW,TH,10,10,40,&g_assets.portrait);
+ if(g_assets.portrait_ok[g->cls])blit_icon(fbT,TW,TH,10,10,40,&g_assets.portrait[g->cls]);
  else{fb_rect(fbT,TW,TH,10,10,40,40,RGB(40,60,90));
-  text_big(fbT,TW,TH,30,18,"剑",C_GOLD,2);}
+  text_big(fbT,TW,TH,30,18,g->cls==0?"剑":g->cls==1?"斧":g->cls==2?"扇":"杖",C_GOLD,2);}
  fb_frame(fbT,TW,TH,10,10,40,40,C_GOLD);
- snprintf(buf,sizeof(buf),"剑客 Lv.%d",g->level);
+ snprintf(buf,sizeof(buf),"%s Lv.%d",CLS_NAMES[g->cls],g->level);
  text_shadow(fbT,TW,TH,56,9,buf,C_WHITE);
  bar(fbT,TW,TH,56,24,102,9,g->hp,g->hpmax,RGB(80,220,95));
  snprintf(buf,sizeof(buf),"%d/%d",g->hp,g->hpmax);
@@ -175,31 +204,49 @@ void hud_draw_top(void){Game*g=&g_game;char buf[96];
   fb_frame(fbT,TW,TH,256,6,138,35,RGB(150,112,52));
   text_shadow(fbT,TW,TH,263,9,quest_title(),C_GOLD);
   text_shadow(fbT,TW,TH,263,24,quest_desc(),C_WHITE);}
- if(g->toast_t>0){int w=text_width(g->toast,1)+22;
-  fb_rect_a(fbT,TW,TH,200-w/2,58,w,20,C_DARK,210);
-  fb_frame(fbT,TW,TH,200-w/2,58,w,20,C_GOLD);
-  text_center(fbT,TW,TH,200,62,g->toast,C_WHITE);}
+ if(g->toast_t>0){
+  int tw=text_width(g->toast,1);
+  if(tw<=352){int w=tw+22;
+   fb_rect_a(fbT,TW,TH,200-w/2,84,w,20,C_DARK,210);
+   fb_frame(fbT,TW,TH,200-w/2,84,w,20,C_GOLD);
+   text_center(fbT,TW,TH,200,88,g->toast,C_WHITE);}
+  else{/* long toast: split at a UTF-8 boundary into two lines */
+   char l1[64],l2[64];int bi=0,chars=0;
+   const unsigned char *q=(const unsigned char*)g->toast;
+   while(*q&&chars<26){int len=(*q<0x80)?1:((*q&0xE0)==0xC0?2:3);
+    for(int k=0;k<len&&bi<60;k++)l1[bi++]=q[k];q+=len;chars++;}
+   l1[bi]=0;snprintf(l2,sizeof(l2),"%s",(const char*)q);
+   fb_rect_a(fbT,TW,TH,24,80,352,36,C_DARK,215);
+   fb_frame(fbT,TW,TH,24,80,352,36,C_GOLD);
+   text_center(fbT,TW,TH,200,84,l1,C_WHITE);
+   text_center(fbT,TW,TH,200,100,l2,C_GOLD);}}
  if(g->loot_t>0&&g->loot.slot>=0){
-  fb_panel(fbT,TW,TH,248,86,146,54);
-  draw_icon(0,255,94,38,&g->loot);
-  text_shadow(fbT,TW,TH,299,92,"获得装备",C_GOLD);
-  text_shadow(fbT,TW,TH,299,108,g->loot.name,QUAL_COL[g->loot.quality]);
+  fb_panel(fbT,TW,TH,248,112,146,54);
+  draw_icon(0,255,120,38,&g->loot);
+  text_shadow(fbT,TW,TH,299,118,"获得装备",C_GOLD);
+  text_shadow(fbT,TW,TH,299,134,g->loot.name,QUAL_COL[g->loot.quality]);
   char rs[40];int ok=can_equip(&g->loot,rs,sizeof(rs));
-  text_shadow(fbT,TW,TH,299,124,ok?"背包中可装备":rs,ok?C_GREEN:C_RED);}
+  text_shadow(fbT,TW,TH,299,150,ok?"背包中可装备":rs,ok?C_GREEN:C_RED);}
  if(g->panel||g->dlg_npc>=0)draw_back_btn_top();
 }
 
 /* ---------------- bottom panels ---------------- */
 static Item shop_stock[6];static int shop_ready=0;
+static int shop_cls=-1,shop_lv=-1;
 static void shop_gen(void){shop_ready=1;
- shop_stock[0]=make_item(0,0,1,g_game.level);
- shop_stock[1]=make_item(0,2,2,g_game.level+4);
- shop_stock[2]=make_item(0,7,1,g_game.level);
- shop_stock[3]=make_item(3,0,2,g_game.level); /* restriction demo */
- shop_stock[4]=make_item(0,1,2,g_game.level+4);
- shop_stock[5]=make_item(0,4,1,g_game.level);}
-static int shop_price(int i){return 260+shop_stock[i].quality*420;}
-static int sell_price(const Item*it){return 40+item_power(it)*2+it->enh*60;}
+ shop_cls=g_game.cls;shop_lv=g_game.level;
+ shop_stock[0]=make_item(g_game.cls,0,1,g_game.level);
+ shop_stock[1]=make_item(g_game.cls,2,2,g_game.level+4);
+ shop_stock[2]=make_item(g_game.cls,7,1,g_game.level);
+ shop_stock[3]=make_item((g_game.cls+1)%4,0,2,g_game.level); /* restriction demo */
+ shop_stock[4]=make_item(g_game.cls,1,2,g_game.level+4);
+ shop_stock[5]=make_item(g_game.cls,4,1,g_game.level);}
+static int shop_price(int i){int pr=260+shop_stock[i].quality*420;
+ if(g_game.town_id==2)pr=pr*9/10; /* 建业商贸:购物-10% */
+ return pr;}
+static int sell_price(const Item*it){int pr=40+item_power(it)*2+it->enh*60;
+ if(g_game.town_id==2)pr=pr*5/4; /* 建业商贸:出售+25% */
+ return pr;}
 
 static void panel_header(const char *title){
  fb_rect_a(fbB,BW,BH,4,28,BW-8,BH-32,C_PANEL,238);
@@ -224,7 +271,7 @@ static void stat_lines(int x,int y,const Item*it,const Item*cur){
    text_shadow(fbB,BW,BH,x+74,yy,buf,d>0?C_GREEN:(d<0?C_RED:C_GRAY));}}}
 
 static void draw_equip_panel(void){Game*g=&g_game;char buf[80];
- panel_header("装备 · A 强化选中件");
+ {char hd[64];snprintf(hd,sizeof(hd),"%s装备 · A 强化选中件",CLS_NAMES[g->cls]);panel_header(hd);}
  for(int i=0;i<SLOT_N;i++){int y=56+i*20;Item*it=&g->equip[i];
   if(i==g->sel){fb_rect_a(fbB,BW,BH,8,y-2,150,19,C_PANEL2,220);
    fb_frame(fbB,BW,BH,8,y-2,150,19,C_GOLD);}
@@ -241,10 +288,13 @@ static void draw_equip_panel(void){Game*g=&g_game;char buf[80];
  text_shadow(fbB,BW,BH,222,98,buf,C_GOLD);
  stat_lines(178,120,it,NULL);
  snprintf(buf,sizeof(buf),"攻击 %d 防御 %d 暴击 %d%%",patk(),pdef(),pcrit());
- text_shadow(fbB,BW,BH,12,224,buf,C_TEAL);}
+ text_shadow(fbB,BW,BH,12,212,buf,C_TEAL);
+ snprintf(buf,sizeof(buf),"史诗套装 %d/8 (4件攻+10%% 6件防+8) · %s",
+  set_bonus_count(),player_title());
+ text_shadow(fbB,BW,BH,12,226,buf,set_bonus_count()>=4?C_GOLD:C_GRAY);}
 
 static void draw_bag_panel(void){Game*g=&g_game;char buf[80];
- panel_header("背包 · A 装备(自动对比)");
+ panel_header("背包 · A装备 X分解 Y排序");
  if(g->bag_n==0){text_center(fbB,BW,BH,160,110,"背包空空,去野外打装备吧",C_GRAY);return;}
  int start=clampi(g->sel-3,0,g->bag_n>7?g->bag_n-7:0);
  for(int r=0;r<7&&start+r<g->bag_n;r++){int i=start+r,y=58+r*22;Item*it=&g->bag[i];
@@ -278,22 +328,23 @@ static void wrap_text(int x,int y,int maxw,const char *s,Pix col){
   lw+=cw;p+=len;}
  if(li){line[li]=0;text_shadow(fbB,BW,BH,x,yy,line,col);}}
 static void draw_skill_panel(void){Game*g=&g_game;char buf[96];
- panel_header("技能 · A 学习/升级");
+ {char hd[64];snprintf(hd,sizeof(hd),"%s技能(12式) · A 学习/升级",CLS_NAMES[g->cls]);
+  panel_header(hd);}
  snprintf(buf,sizeof(buf),"技能点 %d",g->skill_points);
  text_shadow(fbB,BW,BH,196,34,buf,C_TEAL);
- for(int i=0;i<SKILL_N;i++){int x=8+(i%3)*66,y=58+(i/3)*34;
-  if(i==g->sel){fb_rect_a(fbB,BW,BH,x-3,y-3,64,32,C_PANEL2,230);
-   fb_frame(fbB,BW,BH,x-3,y-3,64,32,C_GOLD);}
-  draw_skill_icon(1,x,y,26,i,g->skill_lv[i]>0);
-  text_shadow(fbB,BW,BH,x+28,y,g->skill_lv[i]>0?SKILLS[i].name:"???",
+ for(int i=0;i<SKILL_N;i++){int x=8+(i%2)*97,y=56+(i/2)*25;
+  if(i==g->sel){fb_rect_a(fbB,BW,BH,x-3,y-2,95,24,C_PANEL2,230);
+   fb_frame(fbB,BW,BH,x-3,y-2,95,24,C_GOLD);}
+  draw_skill_icon(1,x,y,21,i,g->skill_lv[i]>0);
+  text_shadow(fbB,BW,BH,x+24,y,skill_def(i)->name,
    g->skill_lv[i]>0?C_WHITE:C_GRAY);
   snprintf(buf,sizeof(buf),"Lv.%d",g->skill_lv[i]);
-  text_shadow(fbB,BW,BH,x+28,y+14,buf,C_GOLD);}
- int i=clampi(g->sel,0,SKILL_N-1);const SkillDef*s=&SKILLS[i];
+  text_shadow(fbB,BW,BH,x+24,y+12,buf,C_GOLD);}
+ int i=clampi(g->sel,0,SKILL_N-1);const SkillDef*s=skill_def(i);
  fb_panel(fbB,BW,BH,202,58,110,136);
  draw_skill_icon(1,210,64,34,i,g->skill_lv[i]>0);
  text_shadow(fbB,BW,BH,248,64,s->name,C_WHITE);
- snprintf(buf,sizeof(buf),"%s系 Lv.%d",s->branch==0?"疾风":(s->branch==1?"重剑":"剑心"),g->skill_lv[i]);
+ snprintf(buf,sizeof(buf),"%s系 Lv.%d",s->branch==0?"基础":(s->branch==1?"绝技":"心法"),g->skill_lv[i]);
  text_shadow(fbB,BW,BH,248,80,buf,C_GRAY);
  wrap_text(210,102,94,s->desc,C_WHITE);
  snprintf(buf,sizeof(buf),"法力 %d",s->mp);
@@ -302,11 +353,13 @@ static void draw_skill_panel(void){Game*g=&g_game;char buf[96];
  else snprintf(buf,sizeof(buf),"基础:需Lv.%d+技能点1",s->req_lv);
  wrap_text(210,156,94,buf,s->adv?C_PURPLE:C_GREEN);
  text_shadow(fbB,BW,BH,210,186,g->skill_lv[i]>0?"战斗中可用":"尚未学习",C_GOLD);
- text_shadow(fbB,BW,BH,12,200,"秘籍由黄巾渠帅低概率掉落,高级技能需研习",C_GRAY);
- text_shadow(fbB,BW,BH,12,218,"战斗:攻击/技能/道具/防御/逃跑 回合指令",C_TEAL);}
+ text_shadow(fbB,BW,BH,12,208,"秘籍:Boss低概率掉落,高级技能需研习",C_GRAY);
+ text_shadow(fbB,BW,BH,12,222,"战斗:攻击/技能/道具/防御/逃跑",C_TEAL);}
 
 static void draw_shop_panel(void){Game*g=&g_game;char buf[96];
- if(!shop_ready)shop_gen();
+ /* stock is class-bound: regenerate when class/level changed
+  * (a stale cache used to sell the previous class's weapons) */
+ if(!shop_ready||shop_cls!=g->cls||shop_lv!=g->level)shop_gen();
  panel_header(g->shop_tab==0?"商店 · 购买(←→切换出售)":"商店 · 出售(←→切换购买)");
  snprintf(buf,sizeof(buf),"金币 %d",g->gold);
  text_shadow(fbB,BW,BH,190,34,buf,C_GOLD);
@@ -327,6 +380,9 @@ static void draw_shop_panel(void){Game*g=&g_game;char buf[96];
     char rs[40];int ok=can_equip(it,rs,sizeof(rs));
     text_shadow(fbB,BW,BH,34,y,it->name,QUAL_COL[it->quality]);
     if(!ok)text_shadow(fbB,BW,BH,120,y,rs,C_RED);
+    else{int d=item_power(it)-item_power(&g->equip[it->slot]);
+     snprintf(buf,sizeof(buf),"战力%s%d",d>=0?"+":"",d);
+     text_shadow(fbB,BW,BH,168,y,buf,d>0?C_GREEN:(d<0?C_RED:C_GRAY));}
     snprintf(buf,sizeof(buf),"%d 金",shop_price(i-4));
     text_shadow(fbB,BW,BH,260,y,buf,C_GOLD);}}
  }else{
@@ -349,7 +405,8 @@ static void craft_cost(int tier,int slot,int need[5]){
 static void draw_craft_panel(void){Game*g=&g_game;char buf[96];
  panel_header("打造 · ←→部位 ↑↓品质 A 打造");
  int slot=g->craft_slot,tier=g->craft_tier; /* tier=quality 1..3 */
- Item preview=make_item(0,slot,tier,99);
+ u32 keep_rng=g->rng; /* preview must not churn the game RNG */
+ Item preview=make_item(g->cls,slot,tier,99);g->rng=keep_rng;
  fb_panel(fbB,BW,BH,16,64,150,110);
  draw_icon(1,66,76,52,&preview);
  text_center(fbB,BW,BH,91,136,preview.name,QUAL_COL[tier]);
@@ -362,8 +419,8 @@ static void draw_craft_panel(void){Game*g=&g_game;char buf[96];
   snprintf(buf,sizeof(buf),"%s %d/%d",MAT_NAMES[i],g->mats[i],need[i]);
   int has=g->mats[i]>=need[i];if(!has)ok=0;
   text_shadow(fbB,BW,BH,182,y,buf,has?C_GREEN:C_RED);}
- int gold_cost=150+tier*250;
- snprintf(buf,sizeof(buf),"金币 %d/%d",g->gold,gold_cost);
+ int gold_cost=150+tier*250;if(g->town_id==1)gold_cost=gold_cost*3/4;
+ snprintf(buf,sizeof(buf),"金币 %d/%d%s",g->gold,gold_cost,g->town_id==1?"(成都-25%)":"");
  text_shadow(fbB,BW,BH,182,178,buf,g->gold>=gold_cost?C_GREEN:C_RED);
  if(g->gold<gold_cost)ok=0;
  text_center(fbB,BW,BH,160,206,ok?"材料齐全,按 A 打造":"材料不足,去原野采集/打怪",ok?C_TEAL:C_RED);
@@ -372,7 +429,9 @@ static void draw_craft_panel(void){Game*g=&g_game;char buf[96];
  text_center(fbB,BW,BH,160,224,buf,C_GRAY);}
 
 static int enh_rate(int enh){return enh<4?100:(enh<7?85:(enh<10?60:(enh<13?45:35)));}
-static int enh_cost(int enh){return 100+enh*70;}
+static int enh_cost(int enh){int c=100+enh*70;
+ if(g_game.town_id==0)c=c*4/5; /* 洛阳强化之都:-20% */
+ return c;}
 static void draw_enhance_panel(void){Game*g=&g_game;char buf[96];
  panel_header("强化 · A 强化(失败降1级,3连败保底)");
  static int fail_streak=0;(void)fail_streak;
@@ -407,36 +466,42 @@ static void draw_quest_panel(void){Game*g=&g_game;char buf[110];
  fb_panel(fbB,BW,BH,12,58,296,52);
  text_shadow(fbB,BW,BH,22,64,quest_title(),C_GOLD);
  text_shadow(fbB,BW,BH,22,82,quest_desc(),C_WHITE);
- text_shadow(fbB,BW,BH,22,98,"奖励:金币/经验/技能点,推进至黄巾寨决战",C_GRAY);
+ text_shadow(fbB,BW,BH,22,98,"奖励:金币/经验/技能点,三城六副本推进",C_GRAY);
  struct{const char*n;int v,need;} d[4]={
-  {"日常·击败敌人",g->daily_kill,10},{"日常·通关黄巾寨",g->daily_dungeon,1},
+  {"日常·击败敌人",g->daily_kill,10},{"日常·通关副本",g->daily_dungeon,1},
   {"日常·采集材料",g->daily_gather,3},{"日常·打造装备",g->daily_craft,1}};
- for(int i=0;i<4;i++){int y=120+i*20;int done=d[i].v>=d[i].need;
+ for(int i=0;i<4;i++){int y=116+i*19;int done=d[i].v>=d[i].need;
   snprintf(buf,sizeof(buf),"%s %d/%d %s",d[i].n,
    d[i].v>d[i].need?d[i].need:d[i].v,d[i].need,done?"完成":"");
   text_shadow(fbB,BW,BH,22,y,buf,done?C_GREEN:C_WHITE);}
  snprintf(buf,sizeof(buf),g->daily_claimed?"今日日常奖励已领取":"完成任意日常后按 A 领取:金币300+强化石2");
- text_shadow(fbB,BW,BH,22,204,buf,C_TEAL);
+ text_shadow(fbB,BW,BH,22,194,buf,C_TEAL);
  snprintf(buf,sizeof(buf),"元神:%s  秘籍保底 %d/10  元神保底 %d/50",
-  g->pet_id>=0?"已获得(跟随中)":"未获得(低概率掉落)",g->manual_pity,g->pet_pity);
- text_shadow(fbB,BW,BH,22,222,buf,C_PURPLE);}
+  g->pet_id>=0?pet_name(g->pet_id):"未获得(低概率掉落)",g->manual_pity,g->pet_pity);
+ text_shadow(fbB,BW,BH,22,208,buf,C_PURPLE);
+ {int clears=0;for(int i=0;i<DUNGEON_N;i++)clears+=g->dungeon_clears[i];
+  snprintf(buf,sizeof(buf),"称号:%s 击杀%d 打造%d 副本通关%d Boss%d",
+   player_title(),g->kills_total,g->crafts_total,clears,g->boss_kills);
+  text_shadow(fbB,BW,BH,22,222,buf,C_GOLD);}}
 
 static void draw_map_tab(void){Game*g=&g_game;char buf[110];
  fb_rect_a(fbB,BW,BH,4,28,BW-8,BH-32,C_PANEL,232);
  fb_frame(fbB,BW,BH,4,28,BW-8,BH-32,RGB(150,112,52));
- const char *where=g->scene==SCENE_TOWN?"洛阳":(g->scene==SCENE_FIELD?"洛水原野":"黄巾寨");
- snprintf(buf,sizeof(buf),"%s · 剑客 Lv.%d",where,g->level);
+ const char *where=loc_name();
+ snprintf(buf,sizeof(buf),"%s · %s Lv.%d",where,CLS_NAMES[g->cls],g->level);
  text_shadow(fbB,BW,BH,12,36,buf,C_GOLD);
  /* route map: painted scene thumbnails, town - field - dungeon */
  {Pix*bgs[3]={g_assets.bg_town,g_assets.bg_field,g_assets.bg_dungeon};
   int bws[3]={g_assets.w_town,g_assets.w_field,g_assets.w_dungeon};
   for(int i=0;i<3;i++){int x=14+i*102;
-   for(int j=0;j<44;j++)for(int k=0;k<92;k++){
-    int sx=(bws[i]-400)/2+k*400/92, sy=j*240/44;
+   if(!bgs[i]||bws[i]<92){fb_rect(fbB,BW,BH,x,52,92,44,C_PANEL2);}
+   else for(int j=0;j<44;j++)for(int k=0;k<92;k++){
+    int sx=(bws[i]>400?(bws[i]-400)/2:0)+k*(bws[i]>400?400:bws[i])/92;
+    int sy=j*240/44;if(sx>=bws[i])sx=bws[i]-1;
     fbB[(52+j)*BW+x+k]=bgs[i][sy*bws[i]+sx];}
    fb_frame(fbB,BW,BH,x,52,92,44,(int)g->scene==i+1?C_GOLD:RGB(150,112,52));}}
  fb_line(fbB,BW,BH,40,116,280,116,C_PANEL2,4);
- const char *nodes[3]={"洛阳","洛水原野","黄巾寨"};
+ const char *nodes[3]={TOWNS[g->town_id].name,FIELDS[g->field_id].name,DUNGEONS[g->dungeon_id].name};
  for(int i=0;i<3;i++){int x=40+i*120;
   int here=(int)g->scene==i+1;
   fb_circle_a(fbB,BW,BH,x,116,here?10:7,here?C_GOLD:C_TEAL,255);
@@ -448,28 +513,48 @@ static void draw_map_tab(void){Game*g=&g_game;char buf[110];
  fb_panel(fbB,BW,BH,12,146,296,24);
  text_shadow(fbB,BW,BH,22,151,quest_title(),C_GOLD);
  text_shadow(fbB,BW,BH,150,151,quest_desc(),C_WHITE);
- if(g_assets.portrait_ok)blit_icon(fbB,BW,BH,18,174,32,&g_assets.portrait);
+ if(g_assets.portrait_ok[g->cls])blit_icon(fbB,BW,BH,18,174,32,&g_assets.portrait[g->cls]);
  fb_frame(fbB,BW,BH,18,174,32,32,C_GOLD);
  snprintf(buf,sizeof(buf),"攻击%d 防御%d 暴击%d%%",patk(),pdef(),pcrit());
  text_shadow(fbB,BW,BH,58,176,buf,C_TEAL);
  snprintf(buf,sizeof(buf),"金币%d 技能点%d 元神%s",g->gold,
   g->skill_points,g->pet_id>=0?"助战中":"未获得");
  text_shadow(fbB,BW,BH,58,192,buf,C_WHITE);
- text_center(fbB,BW,BH,186,214,"←→行走 A互动 走近敌人进回合战斗",C_WHITE);
+ text_center(fbB,BW,BH,186,214,"SELECT 世界地图旅行 · A互动",C_GOLD);
  text_center(fbB,BW,BH,186,228,"START面板 L/R切页签",C_GRAY);}
 
 void hud_draw_bottom(const Input *in){Game*g=&g_game;(void)in;
  if(g->battle){battle_draw_bottom();return;}
  render_draw_bottom_bg(g_assets.bg_bottom,320,240);
  if(g->scene==SCENE_TITLE){
+  if(g->title_mode){int sel=clampi(g->title_sel,0,3);char buf[110];
+   fb_panel(fbB,BW,BH,16,24,288,196);
+   draw_weapon_icon(1,28,36,52,sel,1);
+   snprintf(buf,sizeof(buf),"%s · 武器%s",CLS_NAMES[sel],cls_weapon_name(sel));
+   text_shadow(fbB,BW,BH,92,40,buf,C_GOLD);
+   text_shadow(fbB,BW,BH,92,58,cls_role_desc(sel),C_WHITE);
+   snprintf(buf,sizeof(buf),"普攻:%s(回法力)",cls_attack_verb(sel));
+   text_shadow(fbB,BW,BH,92,76,buf,C_TEAL);
+   text_shadow(fbB,BW,BH,28,100,"12式技能:",C_GOLD);
+   for(int i=0;i<SKILL_N;i++){
+    int x=28+(i%2)*142,y=118+(i/2)*16;
+    snprintf(buf,sizeof(buf),"%s%s",skill_def_cls(sel,i)->name,
+     skill_def_cls(sel,i)->adv?"(秘籍)":"");
+    text_shadow(fbB,BW,BH,x,y,buf,
+     skill_def_cls(sel,i)->adv?C_PURPLE:C_WHITE);}
+   return;}
   fb_panel(fbB,BW,BH,16,30,288,120);
-  text_center(fbB,BW,BH,160,48,"洛阳 · 洛水原野 · 黄巾寨",C_GOLD);
-  text_center(fbB,BW,BH,160,72,"回合制战斗·装备·元神完整闭环",C_WHITE);
-  text_center(fbB,BW,BH,160,96,g->save_exists?"A 继续游戏 · X 新游戏":"按 A 开始新游戏",C_TEAL);
+  text_center(fbB,BW,BH,160,48,"三城 · 六野外 · 六副本",C_GOLD);
+  text_center(fbB,BW,BH,160,72,"四职业:剑客长剑 豪杰斧 阴阳师羽扇 仙术士法杖",C_WHITE);
+  {char buf[96];int sc=0,sl=0;
+   if(g->save_exists&&save_peek(&sc,&sl))
+    snprintf(buf,sizeof(buf),"A 继续(%s Lv.%d) · X 新游戏选职业",CLS_NAMES[sc],sl);
+   else snprintf(buf,sizeof(buf),"按 A 选择职业开始新游戏");
+   text_center(fbB,BW,BH,160,96,buf,C_TEAL);}
   text_center(fbB,BW,BH,160,120,"秘籍与元神:Boss 低概率掉落",C_PURPLE);
   fb_panel(fbB,BW,BH,16,168,288,52);
-  text_center(fbB,BW,BH,160,180,"探索遇敌自动进入回合战斗",C_WHITE);
-  text_center(fbB,BW,BH,160,200,"战斗中下屏下达指令",C_WHITE);
+  text_center(fbB,BW,BH,160,180,"主城点击菜单前往各处,不用走路",C_WHITE);
+  text_center(fbB,BW,BH,160,200,"战斗中下屏下达回合指令",C_WHITE);
   return;}
  /* tabs */
  for(int i=0;i<5;i++){int x=i*64;
@@ -477,7 +562,30 @@ void hud_draw_bottom(const Input *in){Game*g=&g_game;(void)in;
   fb_rect_a(fbB,BW,BH,x,0,64,28,active?C_PANEL2:C_DARK,active?245:205);
   fb_frame(fbB,BW,BH,x,0,64,28,active?C_GOLD:C_PANEL2);
   text_center(fbB,BW,BH,x+32,8,TAB_NAMES[i],active?C_GOLD:C_WHITE);}
+ if(g->scene==SCENE_TOWN&&g->panel==0&&g->dlg_npc<0){hub_draw_bottom();return;}
  switch(g->panel){
+ case 8:{char buf[96];panel_header("世界地图 · ↑↓选择 A旅行 B返回");
+  const LocDef *lists[3]={TOWNS,FIELDS,DUNGEONS};
+  const char *kinds[3]={"城镇","野外","副本"};int counts[3]={TOWN_N,FIELD_N,DUNGEON_N};
+  int idx=0;for(int k=0;k<3;k++)for(int i=0;i<counts[k];i++,idx++){
+   int col=k,row=i;int x=10+col*102,y=62+row*24;
+   if(idx==g->sel){fb_rect_a(fbB,BW,BH,x-2,y-2,98,21,C_PANEL2,240);
+    fb_frame(fbB,BW,BH,x-2,y-2,98,21,C_GOLD);}
+   snprintf(buf,sizeof(buf),"%s Lv.%d",lists[k][i].name,lists[k][i].req_lv);
+   text_shadow(fbB,BW,BH,x,y,buf,g->level>=lists[k][i].req_lv?(idx==g->sel?C_GOLD:C_WHITE):C_GRAY);
+   if(k==2&&g->dungeon_clears[i]>0){snprintf(buf,sizeof(buf),"通关x%d",g->dungeon_clears[i]);
+    text_shadow(fbB,BW,BH,x,y+11,buf,C_TEAL);}}
+  for(int k=0;k<3;k++)text_center(fbB,BW,BH,58+k*102,44,kinds[k],C_TEAL);
+  {int id=g->sel;const LocDef *sel_def=id<3?&TOWNS[id]:
+    (id<9?&FIELDS[id-3]:&DUNGEONS[id-9]);
+   snprintf(buf,sizeof(buf),"%s · %s%s",sel_def->name,sel_def->desc,
+    g->level<sel_def->req_lv?" (等级不足)":"");
+   text_center(fbB,BW,BH,160,202,buf,
+    g->level<sel_def->req_lv?C_RED:C_TEAL);}
+  snprintf(buf,sizeof(buf),"副职 采药Lv.%d 采矿Lv.%d 打造Lv.%d",
+   g->sub_lv[0]+1,g->sub_lv[1]+1,g->sub_lv[2]+1);
+  text_center(fbB,BW,BH,160,218,buf,C_PURPLE);
+  break;}
  case 1:draw_equip_panel();break;
  case 2:draw_skill_panel();break;
  case 3:draw_bag_panel();break;
@@ -495,11 +603,11 @@ static void close_panel(void){Game*g=&g_game;
  else{g->panel=0;g->tab=0;}
  g->panel_from_npc=0;}
 
-static void learn_skill(int i){Game*g=&g_game;const SkillDef*s=&SKILLS[i];
+static void learn_skill(int i){Game*g=&g_game;const SkillDef*s=skill_def(i);
  if(g->skill_lv[i]>=5){toast("《%s》已满级",s->name);return;}
  if(g->level<s->req_lv){toast("需要 Lv.%d 才能学习《%s》",s->req_lv,s->name);return;}
  if(s->adv){
-  if(g->manual[i]<=0){toast("需要《%s秘籍》,黄巾渠帅低概率掉落",s->name);return;}
+  if(g->manual[i]<=0){toast("需要《%s秘籍》,副本Boss低概率掉落",s->name);return;}
   g->manual[i]--;
  }else{
   if(g->skill_points<=0){toast("技能点不足,升级获得");return;}
@@ -515,10 +623,48 @@ int panels_update(const Input *in){Game*g=&g_game;
   int tx=in->touch_x,ty=in->touch_y;
   if(ty<28&&g->panel<4){int t=clampi(tx/64,0,4);
    g->tab=t;g->sel=0;g->panel=(t==0?0:(t==4?7:t));return 1;}
-  if(g->panel&&tx>=258&&ty>=32&&ty<52){close_panel();return 1;}}
+  if(g->panel&&tx>=258&&ty>=32&&ty<52){close_panel();return 1;}
+  /* tap a list row to select, tap it again to confirm (A) */
+  if(g->panel>=1&&g->panel<=7&&ty>=54){
+   int tap=-1;
+   if(g->panel==1||g->panel==6){int r=(ty-54)/20;if(r>=0&&r<SLOT_N)tap=r;}
+   else if(g->panel==2){int c=tx<102?0:1,r=(ty-54)/25;
+    if(r>=0&&r<6&&tx<200)tap=r*2+c;}
+   else if(g->panel==3){int start=clampi(g->sel-3,0,g->bag_n>7?g->bag_n-7:0);
+    int r=(ty-56)/22;if(r>=0&&start+r<g->bag_n)tap=start+r;}
+   else if(g->panel==4&&g->shop_tab==0){int r=(ty-54)/17;if(r>=0&&r<10)tap=r;}
+   else if(g->panel==4){int start=clampi(g->sel-4,0,g->bag_n>9?g->bag_n-9:0);
+    int r=(ty-54)/18;if(r>=0&&start+r<g->bag_n)tap=start+r;}
+   else if(g->panel==7)tap=0;
+   if(tap>=0){
+    if(tap!=g->sel){g->sel=tap;sfx_play(SFX_UI);return 1;}
+    down|=KEY_A;}}}
  if(g->panel==0){
+  if(down&KEY_SELECT){g->panel=8;g->sel=0;return 1;}
   if(down&KEY_START){g->tab=1;g->panel=1;g->sel=0;return 1;}
   return 0;}
+ if(g->panel==8){
+  if(down&KEY_B){g->panel=0;return 1;}
+  /* visual columns: 城镇(0-2) 野外(3-8) 副本(9-14) */
+  static const int col0[3]={0,3,9},col_n[3]={3,6,6};
+  int col=g->sel<3?0:(g->sel<9?1:2),row=g->sel-col0[col];
+  if(down&KEY_TOUCH){int tx=in->touch_x,ty=in->touch_y;
+   int c=(tx-8)/102,r=(ty-60)/24;
+   if(c>=0&&c<3&&r>=0&&r<col_n[c]){
+    int id=col0[c]+r;
+    if(id==g->sel){g->panel=0;
+     if(id<3)travel_to(0,id);else if(id<9)travel_to(1,id-3);
+     else travel_to(2,id-9);}
+    else g->sel=id;}
+   return 1;}
+  if(down&KEY_UP)row=(row+col_n[col]-1)%col_n[col];
+  if(down&KEY_DOWN)row=(row+1)%col_n[col];
+  if(down&KEY_LEFT){col=(col+2)%3;if(row>=col_n[col])row=col_n[col]-1;}
+  if(down&KEY_RIGHT){col=(col+1)%3;if(row>=col_n[col])row=col_n[col]-1;}
+  g->sel=col0[col]+row;
+  if(down&KEY_A){int id=g->sel;g->panel=0;
+   if(id<3)travel_to(0,id);else if(id<9)travel_to(1,id-3);else travel_to(2,id-9);}
+  return 1;}
  /* panel open: world pauses */
  if(down&KEY_B){close_panel();return 1;}
  /* tab switching for tab panels */
@@ -537,8 +683,8 @@ int panels_update(const Input *in){Game*g=&g_game;
  if(g->panel==2){
   if(down&KEY_LEFT&&g->sel>0)g->sel--;
   if(down&KEY_RIGHT&&g->sel<SKILL_N-1)g->sel++;
-  if(down&KEY_UP&&g->sel>=3)g->sel-=3;
-  if(down&KEY_DOWN&&g->sel<SKILL_N-3)g->sel+=3;
+  if(down&KEY_UP&&g->sel>=2)g->sel-=2;
+  if(down&KEY_DOWN&&g->sel<SKILL_N-2)g->sel+=2;
  }else if(g->panel==5){
   if(down&KEY_LEFT)g->craft_slot=(g->craft_slot+SLOT_N-1)%SLOT_N;
   if(down&KEY_RIGHT)g->craft_slot=(g->craft_slot+1)%SLOT_N;
@@ -552,6 +698,23 @@ int panels_update(const Input *in){Game*g=&g_game;
   if(down&KEY_UP&&g->sel>0)g->sel--;
   if(down&KEY_DOWN&&g->sel<maxsel-1)g->sel++;}
  if(maxsel>0)g->sel=clampi(g->sel,0,maxsel-1);
+ if(g->panel==3&&(down&KEY_X)&&g->bag_n>0){
+  /* 分解回收: closes the material loop for spare gear */
+  Item *it=&g->bag[clampi(g->sel,0,g->bag_n-1)];
+  int stones=it->quality/2+it->enh/3;
+  int mat=it->slot==0?0:(it->slot<=3?2:1);
+  int mat_n=1+it->quality;
+  char nm[32];snprintf(nm,sizeof(nm),"%s",it->name);
+  g->mats[4]+=stones;g->mats[mat]+=mat_n;
+  g->bag[g->sel]=g->bag[--g->bag_n];
+  if(g->sel>=g->bag_n&&g->sel>0)g->sel--;
+  toast("分解%s:%s+%d 强化石+%d",nm,MAT_NAMES[mat],mat_n,stones);
+  sfx_play(SFX_ENHANCE);save_game();return 1;}
+ if(g->panel==3&&(down&KEY_Y)&&g->bag_n>1){
+  for(int i=0;i<g->bag_n;i++)for(int j=i+1;j<g->bag_n;j++)
+   if(item_power(&g->bag[j])>item_power(&g->bag[i])){
+    Item t=g->bag[i];g->bag[i]=g->bag[j];g->bag[j]=t;}
+  g->sel=0;toast("背包已按战力排序");sfx_play(SFX_UI);return 1;}
  if(!(down&KEY_A)&&!(down&KEY_START))return 1;
  /* A / START actions */
  switch(g->panel){
@@ -593,13 +756,14 @@ int panels_update(const Input *in){Game*g=&g_game;
   break;
  case 5: /* craft */
   if(down&KEY_A){int need[5];craft_cost(g->craft_tier,g->craft_slot,need);
-   int gold_cost=150+g->craft_tier*250,ok=g->gold>=gold_cost;
+   int gold_cost=150+g->craft_tier*250;if(g->town_id==1)gold_cost=gold_cost*3/4;
+   int ok=g->gold>=gold_cost;
    for(int i=0;i<5;i++)if(g->mats[i]<need[i])ok=0;
    if(!ok)toast("材料或金币不足");
    else if(g->bag_n>=BAG_N)toast("背包已满");
    else{g->gold-=gold_cost;
     for(int i=0;i<5;i++)g->mats[i]-=need[i];
-    Item it=make_item(0,g->craft_slot,g->craft_tier,99);
+    Item it=make_item(g->cls,g->craft_slot,g->craft_tier,99);
     g->bag[g->bag_n++]=it;g->crafts_total++;quest_on_craft();
     toast("打造成功:%s!",it.name);sfx_play(SFX_ENHANCE);save_game();}}
   break;
