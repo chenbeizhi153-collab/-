@@ -13,9 +13,8 @@
 #include "../engine/render.h"
 #include "../engine/audio.h"
 
-static int world_w(void){Game*g=&g_game;
- return g->scene==SCENE_TOWN?g_assets.w_town:
-        g->scene==SCENE_FIELD?g_assets.w_field:g_assets.w_dungeon;}
+static int world_w(void){return 1024;} /* logical world width;
+ * narrower painted bgs map the camera proportionally (render.c) */
 
 /* ---------- fx helpers (shared with battle.c) ---------- */
 void burst(float x,float y,int n,Pix col,float spd){Game*g=&g_game;
@@ -33,8 +32,19 @@ void add_ring(float x,float y,Pix col){Game*g=&g_game;
  r->x=x;r->y=y;r->life=r->max=24;r->r=6;r->col=col;}
 
 /* ---------- enemy markers (encounter triggers) ---------- */
-static const char *marker_names[5]=
- {"黄巾流民","黄巾弓手","游荡狐","黄巾石傀","黄巾渠帅"};
+static const char *field_prefix[FIELD_N]=
+ {"黄巾","嵩山","蜀道","锦官","江东","赤壁"};
+/* ambient particle colour per location: petals/leaves/embers/
+ * rain/stardust -- scenery moves differently in each place */
+static Pix ambient_col(void){Game*g=&g_game;
+ if(g->scene==SCENE_TOWN)
+  return g->town_id==0?C_PINK:(g->town_id==1?C_GREEN:C_TEAL);
+ if(g->scene==SCENE_FIELD)switch(g->field_id){
+  case 3:return C_GREEN;case 4:return C_TEAL;
+  case 5:return C_ORANGE;default:return C_GOLD;}
+ switch(g->dungeon_id){case 3:return C_ORANGE;
+  case 5:return C_CYAN;case 2:return C_ORANGE;
+  default:return C_GOLD;}}
 static void spawn_marker(int type,float x){Game*g=&g_game;
  if(g->marker_n>=ENEMY_N)return;Marker*m=&g->markers[g->marker_n++];
  m->type=type;m->x=x;m->dir=-1;m->t=rnd(120);m->elite=0;m->cool=0;}
@@ -46,16 +56,17 @@ void enter_scene(Scene s,float x){Game*g=&g_game;
  g->cam_f=clampi((int)x-200,0,world_w()>TW?world_w()-TW:0);
  g->pet_x=x-40;g->pet_y=GROUND_Y-46;
  if(s==SCENE_FIELD){
-  spawn_marker(0,430);spawn_marker(2,630);spawn_marker(1,810);
-  spawn_marker(0,960);spawn_marker(3,1090);
-  g->markers[4].elite=1; /* the golem guards the chest as an elite */
+  static const float mx[5]={430,630,810,960,1090};
+  for(int i=0;i<5;i++)spawn_marker(FIELD_ENEMIES[g->field_id][i],mx[i]);
+  g->markers[4].elite=1; /* elite guardian by the chest */
   toast("%s:走近敌人进入回合战斗",FIELDS[g->field_id].name);}
  if(s==SCENE_TOWN){
   if(g->hp<g->hpmax/2)g->hp=g->hpmax/2;
   g->px=512;g->cam_f=312;g->cam_x=312;g->moving=0;g->hub_sel=0;
   g->pet_x=462;g->pet_y=GROUND_Y-46;
   save_game();}
- music_play(s==SCENE_TOWN?MUS_TOWN:MUS_FIELD);}
+ music_play(s==SCENE_TOWN?MUS_TOWN_ID(g->town_id)
+  :s==SCENE_DUNGEON?MUS_DUN_ID(g->dungeon_id):MUS_FIELD);}
 void start_dungeon(void){Game*g=&g_game;
  if(g->level<DUNGEONS[g->dungeon_id].req_lv){
   toast("%s需要 Lv.%d",DUNGEONS[g->dungeon_id].name,DUNGEONS[g->dungeon_id].req_lv);return;}
@@ -238,7 +249,7 @@ static void update_world(const Input *in){Game*g=&g_game;
   if(g->shake>0)g->shake--;
   if(g->frame%8==0&&g->part_n<205){Part*p=&g->parts[g->part_n++];
    p->x=g->cam_x+rnd(TW);p->y=-4;p->vx=-0.32f;p->vy=0.6f;
-   p->life=p->max=180;p->size=2;p->col=C_PINK;}
+   p->life=p->max=180;p->size=2;p->col=ambient_col();}
   return;}
  float ix=0;int what=near_interact(&ix);
  if((in->down&KEY_A)&&what){do_interact(what);return;}
@@ -264,7 +275,8 @@ static void update_world(const Input *in){Game*g=&g_game;
    battle_start(0,type);return;}}
  if(g->scene==SCENE_FIELD&&g->marker_n<5){
   if(++g->field_respawn_t>420){g->field_respawn_t=0;
-   spawn_marker(rnd(3),g->px<600?980:320);
+   spawn_marker(FIELD_ENEMIES[g->field_id][rnd(4)],
+    g->px<600?980:320);
    if(rnd(100)<16&&g->marker_n>0)g->markers[g->marker_n-1].elite=1;}}
  /* pet follows */
  if(g->pet_id>=0){
@@ -289,7 +301,7 @@ static void update_world(const Input *in){Game*g=&g_game;
  if(g->frame%8==0&&g->part_n<205){Part*p=&g->parts[g->part_n++];
   p->x=g->cam_x+rnd(TW);p->y=-4;p->vx=-0.32f;p->vy=0.6f;
   p->life=p->max=180;p->size=2;
-  p->col=g->scene==SCENE_TOWN?C_PINK:(g->scene==SCENE_FIELD?C_GOLD:C_ORANGE);}
+  p->col=ambient_col();}
  float tgt=g->px-200+g->facing*16;
  int maxcam=world_w()>TW?world_w()-TW:0;
  if(tgt<0)tgt=0;if(tgt>maxcam)tgt=maxcam;
@@ -299,23 +311,16 @@ static void update_world(const Input *in){Game*g=&g_game;
 }
 
 /* ---------- draw ---------- */
-static Spr *marker_spr(int type){
- switch(type){
- case 0:return &g_assets.soldier;
- case 1:return &g_assets.archer;
- case 2:return &g_assets.fox;
- case 3:return &g_assets.golem;
- default:return &g_assets.boss;}}
+static Spr *marker_spr(int type){return enemy_def_spr(type);}
 
 void world_update_draw(const Input *in){Game*g=&g_game;
  if(g->battle){battle_update_draw(in);return;}
  if(g->panel)panels_update(in);
  else if(g->dlg_npc>=0)dialogue_update(in);
  else if(!panels_update(in))update_world(in);
- Pix*bg=g->scene==SCENE_TOWN?g_assets.bg_town:
-        g->scene==SCENE_FIELD?g_assets.bg_field:g_assets.bg_dungeon;
+ int bgw=1024;Pix*bg=cur_bg(&bgw);
  int cam=clampi(g->cam_x,0,world_w()>TW?world_w()-TW:0);
- render_draw_bg(bg,world_w(),240,cam);
+ render_draw_bg(bg,bgw,240,cam);
  if(g->scene==SCENE_TOWN)draw_petals(g->frame,cam);
  float ix=0;int what=near_interact(&ix);
  /* gate signs */
@@ -357,7 +362,7 @@ void world_update_draw(const Input *in){Game*g=&g_game;
  /* enemy markers with encounter ring */
  for(int i=0;i<g->marker_n;i++){Marker*m=&g->markers[i];
   int sx=(int)m->x-cam;if(sx<-80||sx>TW+80)continue;
-  int h=m->type==4?96:(m->type==3?82:(m->type==2?46:66));
+  int h=ENEMY_DEFS[clampi(m->type,0,ENEMY_DEF_N-1)].h*7/10;
   render_draw_shadow(sx,GROUND_Y+3,h/3,5,120);
   fb_ellipse_a(fbT,TW,TH,sx,GROUND_Y+2,26+((g->frame/10)%3)*2,6,
    m->elite?C_GOLD:C_RED,m->elite?150:90);
@@ -365,15 +370,13 @@ void world_update_draw(const Input *in){Game*g=&g_game;
   render_draw_sprite(marker_spr(m->type),sx,
    GROUND_Y+((g->frame/16+i)%2?0:-1),h,m->dir<0);
   if(fabsf(m->x-g->px)<170){
-   static const char *mprefix[6]={"黄巾","虎牢","长坂","赤壁","定军","五丈原"};
-   static const char *mbase[5]={"流民","弓手","游荡狐","石傀","渠帅"};
-   char nb[48];
-   if(m->type==2)snprintf(nb,sizeof(nb),"%s%s",m->elite?"精英·":"",mbase[m->type]);
+   char nb[48];int def=clampi(m->type,0,ENEMY_DEF_N-1);
+   if(def==2||def==8||def==10||def==11)
+    snprintf(nb,sizeof(nb),"%s%s",m->elite?"精英·":"",ENEMY_DEFS[def].name);
    else snprintf(nb,sizeof(nb),"%s%s%s",m->elite?"精英·":"",
-    mprefix[g->field_id],mbase[m->type]);
-   (void)marker_names;
+    field_prefix[g->field_id],ENEMY_DEFS[def].name);
    draw_name_pill(sx,GROUND_Y-h-22,nb,
-    m->elite?C_GOLD:(m->type>=3?C_RED:C_WHITE));}}
+    m->elite?C_GOLD:(ENEMY_DEFS[def].arch==3?C_RED:C_WHITE));}}
  /* pet */
  if(g->pet_id>=0&&g_assets.pet_ok){
   int sx=(int)g->pet_x-cam;
@@ -505,6 +508,30 @@ void game_debug_scene(int which){Game*g=&g_game;
   g->toast_t=0;battle_debug_anim(11);break; /* 阴阳师 AoE cast */
  case 35:new_game_class(3);enter_scene(SCENE_FIELD,520);
   g->toast_t=0;battle_debug_anim(12);break; /* 仙术士 heal */
+ case 36:case 37:case 38:case 39:case 40:case 41: /* boss per dungeon */
+  {int d=which-36;new_game_class(d%4);g->level=18+d*7;recalc_max(1);
+   g->dungeon_id=d;g->pet_id=d%4;enter_scene(SCENE_DUNGEON,90);
+   g->toast_t=0;battle_debug(2);break;}
+ case 42:case 43:case 44:case 45:case 46:case 47: /* field per location */
+  {int f=which-42;new_game_class(f%4);g->level=18+f*6;recalc_max(1);
+   g->field_id=f;g->dungeon_id=f;g->pet_id=f%4;
+   enter_scene(SCENE_FIELD,520);g->toast_t=0;break;}
+ case 48:case 49:case 50: /* town hub per city */
+  {int t=which-48;new_game_class(t%4);g->level=26;recalc_max(1);
+   g->town_id=t;enter_scene(SCENE_TOWN,200);g->toast_t=0;break;}
+ case 51:new_game_class(2);g->level=36;recalc_max(1);g->dungeon_id=3;
+  g->pet_id=1;enter_scene(SCENE_DUNGEON,90);g->wave=2;g->toast_t=0;
+  battle_start(1,0);break; /* 赤壁水寨第二波 */
+ case 52:new_game_class(3);g->level=52;recalc_max(1);g->dungeon_id=5;
+  g->pet_id=3;enter_scene(SCENE_DUNGEON,90);g->toast_t=0;
+  battle_debug(2);battle_debug_charge();break;
+ case 53:g->scene=SCENE_TITLE;g->title_mode=2;g->title_sel=1;
+  g->save_exists=1;break; /* overwrite confirmation */
+ case 54:case 55:case 56:case 57:case 58:case 59:case 60:
+  {int n=which-54;new_game_class(0);g->level=20;recalc_max(1);
+   g->field_id=3;g->dungeon_id=0;
+   enter_scene(n==3||n==4?SCENE_DUNGEON:SCENE_FIELD,520);
+   g->toast_t=0;battle_debug_layout(n);break;} /* formation layout */
  default:g->scene=SCENE_TITLE;break;}}
 void game_debug_class_check(void){
  for(int c=0;c<4;c++){new_game_class(c);Game*g=&g_game;
@@ -574,6 +601,17 @@ int game_selftest(void){
  /* quest chain sanity: talk advances stage 0 */
  new_game_class(0);quest_on_talk();
  CHECK(g->quest_stage==1,"quest talk advance");
+ /* class selection: existing save needs overwrite confirm */
+ new_game_class(0);g->scene=SCENE_TITLE;g->save_exists=1;
+ g->title_mode=1;g->title_sel=1;
+ {Input in;memset(&in,0,sizeof(in));in.down=KEY_A;
+  title_update_draw(&in);
+  CHECK(g->title_mode==2&&g->cls==0,"class pick asks overwrite first");
+  in.down=KEY_B;title_update_draw(&in);
+  CHECK(g->title_mode==1&&g->cls==0,"overwrite cancel keeps save");
+  in.down=KEY_A;title_update_draw(&in);
+  in.down=KEY_A;title_update_draw(&in);
+  CHECK(g->cls==1&&g->scene==SCENE_TOWN,"overwrite confirm starts cls1");}
  printf("SELFTEST game %s (%d fails)\n",fail?"FAIL":"PASS",fail);
  return fail;
  #undef CHECK

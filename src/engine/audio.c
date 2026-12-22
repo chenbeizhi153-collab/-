@@ -13,7 +13,13 @@ static s16 *audio_buf=NULL;
 static FILE *mus_file=NULL;
 static int mus_track=-1;
 #define AUDIO_CHUNK 16384
-static const char *track_names[]={"town","field","boss"};
+/* indexed by the MUS_* enum; legacy tracks double as fallbacks */
+static const char *track_names[MUS_N]={"town","field","boss",
+ "town0","town1","town2",
+ "dun0","dun1","dun2","dun3","dun4","dun5"};
+static const int track_fallback[MUS_N]={MUS_TOWN,MUS_FIELD,MUS_BOSS,
+ MUS_TOWN,MUS_TOWN,MUS_TOWN,
+ MUS_BOSS,MUS_BOSS,MUS_BOSS,MUS_BOSS,MUS_BOSS,MUS_BOSS};
 static const char *sfx_names[SFX_N]={"atk","hit","crit","cast","heal",
  "thunder","hurt","pickup","coin","ui","boss",
  "level","death","enhance"};
@@ -51,20 +57,27 @@ void audio_init(void){
    DSP_FlushDataCache(sfx_data[i],n);sfx_len[i]=n/2;}
   free(buf);}}
 void audio_exit(void){if(audio_ok)ndspExit();audio_ok=0;}
+static FILE *open_track(int track){
+ char path[64];
+ snprintf(path,sizeof(path),"romfs:/music_%s.pcm",track_names[track]);
+ FILE *f=fopen(path,"rb");
+ if(!f)return NULL;
+ unsigned char probe;
+ if(fread(&probe,1,1,f)!=1){fclose(f);return NULL;}
+ fseek(f,0,SEEK_SET);
+ return f;}
 void music_play(int track){
+ if(track<0||track>=MUS_N)track=MUS_TOWN;
  if(!audio_ok||track==mus_track)return;
  mus_track=track;
  if(mus_file){fclose(mus_file);mus_file=NULL;}
  ndspChnReset(0);ndspChnSetInterp(0,NDSP_INTERP_LINEAR);
  ndspChnSetRate(0,22050);ndspChnSetFormat(0,NDSP_FORMAT_MONO_PCM16);
  float mix[12]={0};mix[0]=mix[1]=0.85f;ndspChnSetMix(0,mix);
- char path[64];
- snprintf(path,sizeof(path),"romfs:/music_%s.pcm",track_names[track]);
- mus_file=fopen(path,"rb");
+ mus_file=open_track(track);
+ if(!mus_file&&track_fallback[track]!=track)
+  mus_file=open_track(track_fallback[track]); /* per-location file missing */
  if(!mus_file)return;
- unsigned char probe;
- if(fread(&probe,1,1,mus_file)!=1){fclose(mus_file);mus_file=NULL;return;}
- fseek(mus_file,0,SEEK_SET);
  fill_chunk(0);fill_chunk(1);}
 void audio_update(void){
  if(!audio_ok||!mus_file)return;

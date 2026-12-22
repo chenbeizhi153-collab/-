@@ -25,7 +25,17 @@ static const struct{int frame;const char *name;} shots[]={
  {995,"cls3_battle"},{1030,"worldmap"},{1065,"shop"},
  {1100,"bag"},{1135,"quest"},{1170,"dialogue"},
  {1205,"field_walk"},{1240,"settlement"},{1275,"anim_slash"},
- {1310,"anim_cast"},{1345,"anim_heal"}};
+ {1310,"anim_cast"},{1345,"anim_heal"},
+ {1404,"boss_d0"},{1439,"boss_d1"},{1474,"boss_d2"},
+ {1509,"boss_d3"},{1544,"boss_d4"},{1579,"boss_d5"},
+ {1614,"field0"},{1649,"field1"},{1684,"field2"},
+ {1719,"field3"},{1754,"field4"},{1789,"field5"},
+ {1824,"town0"},{1859,"town1"},{1894,"town2"},
+ {1929,"chibi_wave"},{1964,"wuzhang_charge"},
+ {1999,"overwrite_confirm"},
+ {2034,"layout_1"},{2069,"layout_2"},{2104,"layout_3"},
+ {2139,"layout_boss_guard"},{2174,"layout_boss_2guard"},
+ {2209,"layout_target"},{2244,"layout_4"}};
 static void dump(const char *name){
  char path[128];snprintf(path,sizeof(path),"shots/host_%s.ppm",name);
  FILE *fp=fopen(path,"wb");if(!fp){perror(path);return;}
@@ -79,8 +89,12 @@ void gfxSwapBuffers(void){
  if(f==1261)game_debug_scene(33);
  if(f==1296)game_debug_scene(34);
  if(f==1331)game_debug_scene(35);
- if(f==1366){host_selftest_fail=game_selftest()+battle_selftest();
+ if(f>=1380&&f<2010&&(f-1380)%35==0)
+  game_debug_scene(36+(f-1380)/35);
+ if(f>=2005&&f<2250&&(f-2005)%35==0)
+  game_debug_scene(54+(f-2005)/35); /* formation layout shots */
+ if(f==2280){host_selftest_fail=game_selftest()+battle_selftest();
   printf("SELFTEST TOTAL %s\n",host_selftest_fail?"FAIL":"PASS");}
  for(unsigned i=0;i<sizeof(shots)/sizeof(shots[0]);i++)
   if(frame_count==shots[i].frame)dump(shots[i].name);
- if(frame_count>1380)host_frames_left=0;}
+ if(frame_count>2300)host_frames_left=0;}

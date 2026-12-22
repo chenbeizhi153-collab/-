@@ -128,16 +128,23 @@ static Pix *load_bg_any(const char *const *names,int n,int *out_w,
 
 void game_load_assets(void (*progress)(const char *step,int pct)){
  char path[64];
- progress("读取洛阳画面",26);
- {const char *names[]={"romfs:/bg_town5.bin"};
-  g_assets.bg_town=load_bg_any(names,1,&g_assets.w_town,paint_field,1024);}
- progress("读取洛水原野",36);
- {const char *names[]={"romfs:/bg_field5.bin"};
-  g_assets.bg_field=load_bg_any(names,1,&g_assets.w_field,paint_field,1024);}
- progress("读取黄巾寨",46);
- {const char *names[]={"romfs:/bg_battle5.bin"};
-  g_assets.bg_dungeon=load_bg_any(names,1,&g_assets.w_dungeon,paint_dungeon,1024);
-  g_assets.bg_battle=g_assets.bg_dungeon;g_assets.w_battle=g_assets.w_dungeon;}
+ progress("读取三城六野外六副本",26);
+ /* one painted background per location; missing files fall
+  * back to the procedural scene for that slot only */
+ {static const char *town_bg[TOWN_N]=
+   {"romfs:/bg_town5.bin","romfs:/bg_town1.bin","romfs:/bg_town2.bin"};
+  static const char *field_bg[FIELD_N]=
+   {"romfs:/bg_field0.bin","romfs:/bg_field1.bin","romfs:/bg_field2.bin",
+    "romfs:/bg_field3.bin","romfs:/bg_field4.bin","romfs:/bg_field5.bin"};
+  static const char *dun_bg[DUNGEON_N]=
+   {"romfs:/bg_battle5.bin","romfs:/bg_dun1.bin","romfs:/bg_dun2.bin",
+    "romfs:/bg_dun3.bin","romfs:/bg_dun4.bin","romfs:/bg_dun5.bin"};
+  for(int i=0;i<TOWN_N;i++){const char *n[]={town_bg[i]};
+   g_assets.bg_towns[i]=load_bg_any(n,1,&g_assets.w_towns[i],paint_field,1024);}
+  for(int i=0;i<FIELD_N;i++){const char *n[]={field_bg[i]};
+   g_assets.bg_fields[i]=load_bg_any(n,1,&g_assets.w_fields[i],paint_field,1024);}
+  for(int i=0;i<DUNGEON_N;i++){const char *n[]={dun_bg[i]};
+   g_assets.bg_duns[i]=load_bg_any(n,1,&g_assets.w_duns[i],paint_dungeon,1024);}}
  {int w=0,h=0;Pix*px=assets_try_bg("romfs:/bottom5.bin",&w,&h);
   g_assets.bg_bottom=(px&&w==320&&h==240)?px:
    assets_load_bg("romfs:/bottom5.bin",320,240,1);}
@@ -167,15 +174,23 @@ void game_load_assets(void (*progress)(const char *step,int pct)){
   assets_try_sprite("romfs:/v4_archer.bin",&g_assets.archer)&&
   assets_try_sprite("romfs:/v4_boss.bin",&g_assets.boss);
  g_assets.pet_ok=assets_try_sprite("romfs:/v4_pet.bin",&g_assets.pet);
+ progress("读取敌人与首领",80);
+ for(int i=0;i<8;i++){snprintf(path,sizeof(path),"romfs:/v7_enemy%d.bin",i);
+  g_assets.enemy_v7_ok[i]=assets_try_sprite(path,&g_assets.enemy_v7[i]);}
+ for(int i=0;i<DUNGEON_N;i++){snprintf(path,sizeof(path),"romfs:/v7_boss%d.bin",i);
+  g_assets.boss_v7_ok[i]=assets_try_sprite(path,&g_assets.boss_v7[i]);}
  progress("读取装备图标",84);
  g_assets.equip_icon_ok=1;
  for(int i=0;i<SLOT_N;i++){
   snprintf(path,sizeof(path),"romfs:/v5_equip%d.bin",i);
   if(!assets_try_sprite(path,&g_assets.equip_icon[i]))g_assets.equip_icon_ok=0;}
  progress("注册纹理",92);
- render_register_bg(g_assets.bg_town,g_assets.w_town,240);
- render_register_bg(g_assets.bg_field,g_assets.w_field,240);
- render_register_bg(g_assets.bg_dungeon,g_assets.w_dungeon,240);
+ for(int i=0;i<TOWN_N;i++)
+  render_register_bg(g_assets.bg_towns[i],g_assets.w_towns[i],240);
+ for(int i=0;i<FIELD_N;i++)
+  render_register_bg(g_assets.bg_fields[i],g_assets.w_fields[i],240);
+ for(int i=0;i<DUNGEON_N;i++)
+  render_register_bg(g_assets.bg_duns[i],g_assets.w_duns[i],240);
  render_register_bg(g_assets.bg_bottom,320,240);
  for(int c=0;c<4;c++)for(int i=0;i<6;i++)
   if(g_assets.hero[c][i].px)render_register_sprite(&g_assets.hero[c][i]);
@@ -186,6 +201,10 @@ void game_load_assets(void (*progress)(const char *step,int pct)){
  if(g_assets.archer.px)render_register_sprite(&g_assets.archer);
  if(g_assets.boss.px)render_register_sprite(&g_assets.boss);
  if(g_assets.pet.px)render_register_sprite(&g_assets.pet);
+ for(int i=0;i<8;i++)if(g_assets.enemy_v7[i].px)
+  render_register_sprite(&g_assets.enemy_v7[i]);
+ for(int i=0;i<DUNGEON_N;i++)if(g_assets.boss_v7[i].px)
+  render_register_sprite(&g_assets.boss_v7[i]);
  /* portrait/equip/menu icons are CPU-blitted into the overlay */
 }
 
@@ -203,7 +222,7 @@ int main(void){
  splash(romfs_rc==0?"读取素材":"素材读取失败，使用备用画面",20);
  game_load_assets(splash);
  audio_init();
- music_play(MUS_TOWN);
+ music_play(MUS_TOWN_ID(g_game.town_id));
  splash("进入洛阳",100);
  render_init_gpu();
  while(aptMainLoop()){

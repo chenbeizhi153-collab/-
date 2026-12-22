@@ -51,16 +51,32 @@ extern const LocDef TOWNS[TOWN_N],FIELDS[FIELD_N],DUNGEONS[DUNGEON_N];
 extern const char *BOSS_NAMES[DUNGEON_N];
 extern const char *SUBJOB_NAMES[3];
 const char *loc_name(void);
+Pix *cur_bg(int *w_out); /* background of current scene/location */
+Spr *enemy_def_spr(int def);
 extern const char *SLOT_NAMES[SLOT_N];
 extern const char *CLS_NAMES[4];
 extern const char *QUAL_NAMES[QUAL_N];
 extern const char *MAT_NAMES[5];
 
 /* Exploration enemy marker: wandering sprite; touching it opens
- * the turn-based battle. It never attacks in the field. */
+ * the turn-based battle. It never attacks in the field.
+ * type = ENEMY_DEFS index (12 distinct enemies). */
 #define ENEMY_N 10
 typedef struct{int type;float x;int dir,t,elite,cool;} Marker;
-/* type: 0黄巾流民 1黄巾弓手 2游荡狐 3黄巾石傀 4黄巾渠帅 */
+
+/* Enemy variety: every field/dungeon fields its own mix.
+ * spr: 0 soldier 1 archer 2 fox 3 golem 4..11 v7_enemy0..7
+ * arch: 0 melee 1 ranged 2 fast 3 tank
+ * spec: 0 none 1 cold-arrow 2 heavy-slam 3 poison 4 burn
+ *       5 drain-MP 6 shield-block 7 self-repair 8 lifesteal
+ *       9 drag-slow 10 charge-slash 11 pounce-low-hp */
+#define ENEMY_DEF_N 12
+typedef struct{const char *name;int spr,arch,spec;
+ int hp_pct,atk_pct,spd,h;} EnemyDef;
+extern const EnemyDef ENEMY_DEFS[ENEMY_DEF_N];
+extern const int FIELD_ENEMIES[FIELD_N][5];
+extern const int DUNGEON_WAVES[DUNGEON_N][2][3];
+extern const int BOSS_GUARD[DUNGEON_N];
 
 typedef struct{float x,y,vx,vy;int life,max,size;Pix col;} Part;
 typedef struct{float x,y;int life;char txt[44];Pix col;int big;} Floater;
@@ -78,8 +94,11 @@ typedef struct{float x;int life;Pix col;} Bolt;
 #define ICON_V4_PET 8
 
 typedef struct{
- Pix *bg_town,*bg_field,*bg_dungeon,*bg_bottom,*bg_battle;
- int w_town,w_field,w_dungeon,w_battle;
+ /* painted background per location: 3 towns / 6 fields /
+  * 6 dungeons, no location reuses another's scenery */
+ Pix *bg_towns[TOWN_N],*bg_fields[FIELD_N],*bg_duns[DUNGEON_N];
+ int w_towns[TOWN_N],w_fields[FIELD_N],w_duns[DUNGEON_N];
+ Pix *bg_bottom;
  /* per-class painted hero poses: 0待机 1/2行走 3攻击 4施法 5受击
   * hero[cls][pose]; cls 0剑客长剑 1豪杰斧 2阴阳师羽扇 3仙术士法杖 */
  Spr hero[4][6];int hero_ok[4];
@@ -90,6 +109,8 @@ typedef struct{
  Spr equip_icon[SLOT_N];int equip_icon_ok;
  /* v4 painted battle cast: soldier/archer/boss/pet */
  Spr soldier,archer,boss,pet;int cast_ok,pet_ok;
+ Spr enemy_v7[8];int enemy_v7_ok[8];   /* 刀客水贼火弓盾甲狼机关战魂蛇妖 */
+ Spr boss_v7[DUNGEON_N];int boss_v7_ok[DUNGEON_N]; /* one per dungeon */
  Spr icons_v4[ICON_V4_N];int icons_v4_ok[ICON_V4_N];
 } GameAssets;
 
@@ -179,6 +200,8 @@ void battle_debug(int which);
 #ifdef HOST_PREVIEW
 int battle_selftest(void); /* returns failure count */
 void battle_debug_anim(int which);
+void battle_debug_layout(int which);
+void battle_debug_charge(void);
 int game_selftest(void);
 extern int host_selftest_fail;
 #endif
